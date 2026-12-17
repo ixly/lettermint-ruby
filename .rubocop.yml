@@ -1,0 +1,58 @@
+plugins:
+  - rubocop-performance
+  - rubocop-rake
+  - rubocop-rspec
+
+AllCops:
+  TargetRubyVersion: 3.3
+  NewCops: enable
+  SuggestExtensions: false
+  Exclude:
+    - "vendor/**/*"
+
+Layout/LineLength:
+  Max: 120
+
+Metrics/AbcSize:
+  Max: 20
+
+Metrics/BlockLength:
+  Exclude:
+    - "spec/**/*"
+    - "*.gemspec"
+
+Metrics/MethodLength:
+  Max: 12
+  CountAsOne: [array, hash, heredoc, method_call]
+
+# Keyword arguments name themselves; only positional ones make a call hard to read.
+Metrics/ParameterLists:
+  CountKeywordArgs: false
+
+Naming/FileName:
+  Exclude:
+    - "lib/lettermint-ruby.rb"
+
+RSpec/ExampleLength:
+  Max: 15
+
+RSpec/MultipleExpectations:
+  Max: 5
+
+# These cops mistake the Mail DSL (`subject "Hi"` inside Mail.new) for RSpec's subject.
+RSpec/VariableDefinition:
+  Exclude:
+    - "spec/lettermint_ruby/delivery_method_spec.rb"
+    - "spec/lettermint_ruby/mail_converter_spec.rb"
+
+RSpec/VariableName:
+  Exclude:
+    - "spec/lettermint_ruby/delivery_method_spec.rb"
+    - "spec/lettermint_ruby/mail_converter_spec.rb"
+
+Style/Documentation:
+  Exclude:
+    - "spec/**/*"
+
+Style/StringLiterals:
+  EnforcedStyle: double_quotes
