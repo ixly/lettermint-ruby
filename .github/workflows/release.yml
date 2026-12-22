@@ -30,3 +30,6 @@ jobs:
           fi
       - run: bundle exec rake
       - uses: rubygems/release-gem@v1
+        with:
+          # RubyGems.org id of the account that set up the pending trusted publisher; needed for the first push only
+          owner: "259153"
