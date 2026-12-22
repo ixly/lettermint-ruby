@@ -222,6 +222,13 @@ bundle exec rspec
 bundle exec rubocop
 ```
 
+### Releasing
+
+1. Set the new version in `lib/lettermint_ruby/version.rb` and move the changes in `CHANGELOG.md` from
+   Unreleased to that version, with the date.
+2. Merge that to `main`, then tag and push: `git tag v0.1.1 && git push origin v0.1.1`.
+3. The Release workflow runs the specs and RuboCop and publishes the gem to rubygems.org with trusted publishing.
+
 ## License
 
 MIT, see [LICENSE.txt](LICENSE.txt).
