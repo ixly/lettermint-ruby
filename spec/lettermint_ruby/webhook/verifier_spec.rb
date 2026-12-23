@@ -51,6 +51,17 @@ RSpec.describe LettermintRuby::Webhook::Verifier do
     expect(failure_reason { headers(signature: sign(body, secret: "whsec_other")) }).to eq(:signature_mismatch)
   end
 
+  it "reports missing headers when no headers are given" do
+    expect { verifier.verify!(body, nil) }.to raise_error(LettermintRuby::WebhookVerificationError) { |error|
+      expect(error.reason).to eq(:signature_header_missing)
+      expect(error.message).to include("no headers")
+    }
+  end
+
+  it "does not show the secret in inspect" do
+    expect(verifier.inspect).not_to include("whsec_test")
+  end
+
   it "rejects deliveries outside the tolerance" do
     old = now - 301
 

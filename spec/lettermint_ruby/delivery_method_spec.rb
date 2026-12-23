@@ -35,6 +35,22 @@ RSpec.describe LettermintRuby::DeliveryMethod do
     expect(message.header.fields.count { _1.name == "X-LM-Message-Id" }).to eq(1)
   end
 
+  it "uses the idempotency key from the X-Lettermint-Idempotency-Key header" do
+    message["X-Lettermint-Idempotency-Key"] = "invite-42"
+
+    delivery_method.deliver!(message)
+
+    expect(message.lettermint_idempotency_key).to eq("invite-42")
+    expect(a_request(:post, api_url("/send")).with do |req|
+      req.headers["Idempotency-Key"] == "invite-42" && !json_body_of(req).key?(:headers)
+    end).to have_been_made
+  end
+
+  it "does not show the token in inspect" do
+    expect(delivery_method.inspect).to include("[REDACTED]")
+    expect(delivery_method.inspect).not_to include("lm_settings_token")
+  end
+
   it "returns the SendResult when return_response is set" do
     result = described_class.new(return_response: true).deliver!(message)
 
@@ -57,5 +73,17 @@ RSpec.describe LettermintRuby::DeliveryMethod do
     delivery_method.deliver_batch!([message, other])
 
     expect([message, other].map(&:lettermint_message_id)).to eq(%w[b1 b2])
+  end
+
+  it "records the message ids of earlier batches when a later batch fails" do
+    stub_const("LettermintRuby::SendingClient::BATCH_SIZE", 1)
+    stub_request(:post, api_url("/send/batch"))
+      .to_return(json_response([{ message_id: "b1", status: "pending" }], status: 202)).then
+      .to_return(json_response({ message: "Invalid" }, status: 422))
+    other = message.dup
+
+    expect { delivery_method.deliver_batch!([message, other]) }
+      .to raise_error(LettermintRuby::ValidationError) { expect(_1.partial_results.map(&:message_id)).to eq(["b1"]) }
+    expect([message, other].map(&:lettermint_message_id)).to eq(["b1", nil])
   end
 end

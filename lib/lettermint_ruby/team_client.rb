@@ -56,9 +56,9 @@ module LettermintRuby
       base = { reason:, scope:, project_id:, route_id:, applies_to: }.compact
 
       Array(emails).each_slice(SUPPRESSION_BATCH_SIZE).with_object({ created: [], skipped: [] }) do |batch, result|
-        data = @http.post("/suppressions", body: base.merge(emails: batch)).fetch(:data)
-        result[:created].concat(data[:created])
-        result[:skipped].concat(data[:skipped])
+        data = data_of(@http.post("/suppressions", body: base.merge(emails: batch)))
+        result[:created].concat(Array(data[:created]))
+        result[:skipped].concat(Array(data[:skipped]))
       end
     end
 
@@ -73,11 +73,17 @@ module LettermintRuby
         cursor = nil
         loop do
           page = @http.get(path, query: query.merge("page[cursor]" => cursor))
-          page.fetch(:data).each { |item| yielder << item }
+          data_of(page).each { |item| yielder << item }
           cursor = page[:next_cursor]
           break if cursor.nil?
         end
       end.lazy
+    end
+
+    def data_of(response)
+      return response[:data] if response.is_a?(Hash) && response.key?(:data)
+
+      raise ResponseError, "Lettermint's answer has no data"
     end
 
     def filter_params(filters)

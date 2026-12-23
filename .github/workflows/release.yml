@@ -2,22 +2,25 @@ name: Release
 
 # Publishes the gem to rubygems.org when a version tag (v0.1.0) is pushed. Uses trusted publishing,
 # so no API key is stored: rubygems.org trusts this workflow in the "release" environment.
+# Only the publish job gets an OIDC token; the specs and RuboCop run in a job without one.
+# Actions are pinned to a commit; the comment names the version.
 on:
   push:
     tags: ["v*"]
 
+permissions:
+  contents: read
+
 jobs:
-  release:
+  test:
     runs-on: ubuntu-latest
-    environment: release
     permissions:
-      contents: write # as in the rubygems.org docs; rake release skips pushing a tag that exists
-      id-token: write # trusted publishing
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           ruby-version: "4.0"
           bundler-cache: true
@@ -29,7 +32,23 @@ jobs:
             exit 1
           fi
       - run: bundle exec rake
-      - uses: rubygems/release-gem@v1
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write # as in the rubygems.org docs; rake release skips pushing a tag that exists
+      id-token: write # trusted publishing
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "4.0"
+          bundler-cache: true
+      - uses: rubygems/release-gem@2654a0fe0dc39725c07fe84d7fe863a084f2424e # v1.5.0
         with:
           # RubyGems.org id of the account that set up the pending trusted publisher; needed for the first push only
           owner: "259153"

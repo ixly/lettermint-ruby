@@ -60,6 +60,18 @@ RSpec.describe LettermintRuby::MailConverter do
     )
   end
 
+  it "leaves out tags with a blank value, which Lettermint rejects" do
+    message.tags.merge!("candidate_uuid" => "abc", "empty" => "", "missing" => nil, "spaces" => " ")
+
+    expect(payload[:tags]).to eq([{ name: "candidate_uuid", value: "abc" }])
+  end
+
+  it "does not forward the idempotency key header as an email header" do
+    message["X-Lettermint-Idempotency-Key"] = "invite-42"
+
+    expect(payload).not_to have_key(:headers)
+  end
+
   it "reads route and tag from headers without forwarding them as email headers" do
     message["route"] = "broadcast"
     message["tag"] = "invite"
@@ -104,5 +116,17 @@ RSpec.describe LettermintRuby::MailConverter do
     message.from = nil
 
     expect { payload }.to raise_error(LettermintRuby::InvalidMessageError, /From/)
+  end
+
+  it "rejects an address Mail can't parse and names the field", :aggregate_failures do
+    %i[to cc bcc from reply_to].each do |field|
+      fields = { from: "noreply@example.com", to: "jane@example.com", subject: "Hi", body: "Hello" }
+      message = Mail.new(fields.merge(field => "jan@@example.com"))
+
+      expect { described_class.call(message) }.to raise_error(LettermintRuby::InvalidMessageError) { |error|
+        expect(error.field).to eq(field)
+        expect(error.message).to eq("The email has an invalid #{field} address")
+      }
+    end
   end
 end

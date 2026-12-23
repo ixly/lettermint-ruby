@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "json"
+require "time"
 
 module LettermintRuby
   # Turns a Lettermint error response into the matching ApiError.
@@ -29,10 +30,7 @@ module LettermintRuby
 
     def to_error
       error_class = ERROR_BY_STATUS.fetch(@status) { @status >= 500 ? ServerError : ApiError }
-      attributes = { status: @status, code:, details:, field_errors:, body: @body }
-      attributes[:retry_after] = retry_after if error_class == RateLimitError
-
-      error_class.new(message, **attributes)
+      error_class.new(message, status: @status, code:, details:, field_errors:, body: @body, retry_after:)
     end
 
     private
@@ -59,9 +57,18 @@ module LettermintRuby
       text ? "#{text} (HTTP #{@status}#{", #{code}" if code})" : nil
     end
 
+    # Retry-After is either a number of seconds or an HTTP date.
     def retry_after
-      value = @headers["Retry-After"] || @headers["retry-after"]
-      Integer(value, exception: false) if value
+      value = (@headers["Retry-After"] || @headers["retry-after"])&.to_s&.strip
+      return if value.nil? || value.empty?
+
+      Integer(value, exception: false) || seconds_until(value)
+    end
+
+    def seconds_until(http_date)
+      [(Time.httpdate(http_date) - Time.now).ceil, 0].max
+    rescue ArgumentError
+      nil
     end
   end
 end

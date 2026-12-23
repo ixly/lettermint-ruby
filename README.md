@@ -41,7 +41,7 @@ end
 | `base_url` | `https://api.lettermint.co/v1` | |
 | `open_timeout`, `read_timeout` | 10, 30 seconds | |
 | `max_retries` | 2 | Retries after the first attempt |
-| `retry_base_delay`, `retry_max_delay` | 0.5, 10 seconds | Exponential backoff; `Retry-After` wins on a 429 |
+| `retry_base_delay`, `retry_max_delay` | 0.5, 10 seconds | Exponential backoff; `Retry-After` wins on a 429 or 503, and when it is longer than `retry_max_delay` the error is raised right away |
 | `webhook_tolerance` | 300 seconds | Accepted age of a webhook delivery |
 | `app_name`, `environment` | Rails app name and `Rails.env` | Added to the `User-Agent` |
 
@@ -79,7 +79,12 @@ end
   same (max 64), at most 20 tags per email. Metadata can't be used to filter messages; tags can.
 - Attachments and inline images (`attachments.inline[...]`, referenced with `cid:`) are supported. Lettermint
   accepts emails up to 50 MB, attachments counted in base64.
+- Tags with a blank value are left out: Lettermint rejects them.
 - Other custom headers are sent as email headers.
+- Every send carries an idempotency key, a random one unless you choose it. Choose it when the same mail may be
+  delivered twice, e.g. by a job that is retried: `mail(..., "X-Lettermint-Idempotency-Key" => "invite-#{invite.id}")`
+  or `message.lettermint_idempotency_key = "..."`. Lettermint then sends it once. The header is not sent with the
+  email.
 
 Without Rails, call `LettermintRuby::ActionMailerIntegration.install` after loading ActionMailer, or use the
 delivery method with the Mail gem:
@@ -93,6 +98,9 @@ To send many emails at once (500 per request):
 ```ruby
 LettermintRuby::DeliveryMethod.new.deliver_batch!(messages)  # sets the message id on each
 ```
+
+When a request after the first fails, the messages of the earlier requests keep their message id and the error's
+`partial_results` holds their `SendResult`s (`SendingClient#send_batch` does the same).
 
 ### Sending without Mail
 
@@ -181,20 +189,22 @@ event.reason            # :hard_bounce, :spam_complaint, :unsubscribe, :manual
 ## Errors
 
 All errors inherit from `LettermintRuby::Error`. API errors (`ApiError`) carry `status`, Lettermint's `code`,
-`details`, `field_errors` and the raw `body`.
+`details`, `field_errors`, `retry_after` and the raw `body`. `ValidationError#recipient_error?` tells whether a
+field error is about `to`, `cc` or `bcc`.
 
 | Error | When | Retried |
 | --- | --- | --- |
 | `AuthenticationError` | 401, 403 | no |
 | `NotFoundError` | 404 | no |
-| `ConflictError` | 409, e.g. `IDEMPOTENCY_CONFLICT` | no |
+| `ConflictError` | 409, e.g. `IDEMPOTENCY_CONFLICT` | only while a request with the same key is in progress |
 | `GoneError` | 410, content past retention | no |
 | `PayloadTooLargeError` | 413 | no |
 | `ValidationError` | 422 | no |
-| `RateLimitError` | 429 (`retry_after`) | yes |
-| `ServerError` | 5xx | yes |
-| `TimeoutError`, `ConnectionError` | no answer | yes |
-| `InvalidMessageError` | caught before sending (no From, over 50 MB, bad content id) | no |
+| `RateLimitError` | 429 (`retry_after`) | yes, unless `retry_after` is over `retry_max_delay` |
+| `ServerError` | 5xx (`retry_after` on a 503) | yes, unless `retry_after` is over `retry_max_delay` |
+| `TimeoutError`, `ConnectionError` | no answer (the Excon error is the `cause`) | yes |
+| `ResponseError` | a success response the gem can't read | no |
+| `InvalidMessageError` | caught before sending (no From, an unreadable address with its `field`, over 50 MB, bad content id) | no |
 | `ConfigurationError` | a token or secret is missing | no |
 | `WebhookVerificationError` | a webhook failed verification (`reason`) | |
 

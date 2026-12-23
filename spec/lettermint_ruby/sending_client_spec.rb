@@ -60,5 +60,29 @@ RSpec.describe LettermintRuby::SendingClient do
       end)
         .to have_been_made
     end
+
+    it "puts the results of earlier requests on the error when a later request fails" do
+      stub_request(:post, api_url("/send/batch"))
+        .to_return(json_response(Array.new(500) { { message_id: "m#{_1}", status: "pending" } }, status: 202)).then
+        .to_return(json_response({}, status: 500))
+
+      expect { client.send_batch(Array.new(501) { payload }) }.to raise_error(LettermintRuby::ServerError) { |error|
+        expect(error.partial_results.size).to eq(500)
+        expect(error.partial_results.first.message_id).to eq("m0")
+      }
+    end
+
+    it "has no partial results when the first request fails" do
+      stub_request(:post, api_url("/send/batch")).to_return(json_response({ message: "Invalid" }, status: 422))
+
+      expect { client.send_batch([payload]) }
+        .to raise_error(LettermintRuby::ValidationError) { expect(_1.partial_results).to eq([]) }
+    end
+  end
+
+  it "raises a ResponseError when Lettermint's answer has no message id" do
+    stub_request(:post, api_url("/send")).to_return(json_response({ status: "pending" }, status: 202))
+
+    expect { client.send_email(payload) }.to raise_error(LettermintRuby::ResponseError, /message_id/)
   end
 end

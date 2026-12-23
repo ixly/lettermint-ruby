@@ -23,6 +23,8 @@ module LettermintRuby
       webhook_tolerance
     ].freeze
 
+    SECRET_ATTRIBUTES = %i[project_token team_token webhook_secret].freeze
+
     attr_accessor(*ATTRIBUTES)
 
     def initialize
@@ -52,6 +54,15 @@ module LettermintRuby
       return route_mapping.fetch(stream.to_s) { route_mapping.fetch(stream.to_sym, stream.to_s) } if present?(stream)
 
       default_route
+    end
+
+    # Tokens and the webhook secret are shown as [REDACTED], so they don't end up in logs or consoles.
+    def inspect
+      values = ATTRIBUTES.map do |name|
+        value = public_send(name)
+        "#{name}=#{SECRET_ATTRIBUTES.include?(name) && !value.nil? ? '[REDACTED]' : value.inspect}"
+      end
+      "#<#{self.class.name} #{values.join(', ')}>"
     end
 
     def user_agent
