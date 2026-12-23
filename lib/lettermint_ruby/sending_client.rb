@@ -27,14 +27,27 @@ module LettermintRuby
 
     # Sends many emails in requests of 500. Every email carries its own :idempotency_key
     # (a random one unless given), so Lettermint never sends an email twice when a batch is retried.
+    #
+    # When a request fails, the error's partial_results holds the SendResults of the requests
+    # before it (in order), so the caller knows which emails were accepted.
     def send_batch(payloads)
-      payloads.each_slice(BATCH_SIZE).flat_map do |batch|
-        items = batch.map { |payload| { idempotency_key: SecureRandom.uuid }.merge(payload) }
-        @http.post("/send/batch", body: items, retry_safe: true).map { |response| SendResult.from_response(response) }
+      payloads.each_slice(BATCH_SIZE).with_object([]) do |batch, results|
+        results.concat(send_slice(batch))
+      rescue Error => e
+        e.partial_results = results
+        raise
       end
     end
 
     private
+
+    def send_slice(batch)
+      items = batch.map { |payload| { idempotency_key: SecureRandom.uuid }.merge(payload) }
+      responses = @http.post("/send/batch", body: items, retry_safe: true)
+      raise ResponseError, "Lettermint answered a batch send without a list of results" unless responses.is_a?(Array)
+
+      responses.map { |response| SendResult.from_response(response) }
+    end
 
     def blank?(value) = value.nil? || value.to_s.strip.empty?
   end

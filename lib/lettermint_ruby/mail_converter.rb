@@ -10,7 +10,7 @@ module LettermintRuby
   class MailConverter
     MAX_EMAIL_SIZE = 50 * 1024 * 1024 # Lettermint's limit, attachments counted in base64
     CONTENT_ID_PATTERN = /\A[a-zA-Z0-9._@-]+\z/
-    OPTION_HEADERS = %w[message-stream message_stream route tag].freeze
+    OPTION_HEADERS = %w[message-stream message_stream route tag x-lettermint-idempotency-key].freeze
     RESERVED_HEADERS = %w[
       bcc cc content-transfer-encoding content-type date from message-id mime-version
       received reply-to return-path sender subject to x-lm-message-id
@@ -53,8 +53,13 @@ module LettermintRuby
       addresses(:from).first || raise(InvalidMessageError, "The email has no From address")
     end
 
+    # Mail parses an address it can't read (e.g. "jan@@example.com") as unstructured text, without addresses.
     def addresses(field)
-      Array(@message[field]&.formatted)
+      header = @message[field]
+      return [] if header.nil?
+      return Array(header.formatted) if header.respond_to?(:formatted)
+
+      raise InvalidMessageError.new("The email has an invalid #{field} address", field:)
     end
 
     def html_body
@@ -73,8 +78,11 @@ module LettermintRuby
       @config.route_for(route: header_value("route"), stream: header_value("message-stream"))
     end
 
+    # Lettermint rejects a tag with an empty value, so those are left out.
     def tags
-      @message.tags.map { |name, value| { name: name.to_s, value: value.to_s } }
+      @message.tags.filter_map do |name, value|
+        { name: name.to_s, value: value.to_s } unless value.to_s.strip.empty?
+      end
     end
 
     # Lettermint only accepts string values.

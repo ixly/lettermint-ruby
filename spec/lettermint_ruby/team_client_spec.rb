@@ -81,6 +81,12 @@ RSpec.describe LettermintRuby::TeamClient do
     end
   end
 
+  it "raises a ResponseError when a page has no data" do
+    stub_request(:get, %r{/v1/messages(\?|\z)}).to_return(json_response({ message: "ok" }))
+
+    expect { client.messages.first }.to raise_error(LettermintRuby::ResponseError)
+  end
+
   describe "#remove_suppression" do
     it "deletes the suppression by id" do
       stub_request(:delete, api_url("/suppressions/s1"))

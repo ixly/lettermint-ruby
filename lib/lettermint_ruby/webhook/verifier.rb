@@ -27,6 +27,8 @@ module LettermintRuby
       def verify!(body, headers)
         raise WebhookVerificationError, :body_invalid unless body.is_a?(String)
 
+        check_headers!(headers)
+
         timestamp, signatures = parse_signature(header(headers, SIGNATURE_HEADER))
         check_delivery!(header(headers, DELIVERY_HEADER), timestamp)
         check_tolerance!(timestamp)
@@ -34,6 +36,8 @@ module LettermintRuby
 
         Event.parse(body)
       end
+
+      def inspect = "#<#{self.class.name} secret=[REDACTED] tolerance=#{@tolerance.inspect}>"
 
       def valid?(body, headers)
         verify!(body, headers)
@@ -43,6 +47,12 @@ module LettermintRuby
       end
 
       private
+
+      def check_headers!(headers)
+        return if headers.respond_to?(:[])
+
+        raise WebhookVerificationError.new(:signature_header_missing, "Webhook verification failed: no headers given")
+      end
 
       # "t=1704067200,v1=3a5f..." => [1704067200, ["3a5f..."]]
       def parse_signature(value)
@@ -81,7 +91,7 @@ module LettermintRuby
       # Accepts a Hash with any header case, ActionDispatch::Http::Headers or a Rack env.
       def header(headers, name)
         value = headers[name] || headers["HTTP_#{name.upcase.tr('-', '_')}"]
-        value ||= headers.find { |key, _| key.to_s.casecmp?(name) }&.last
+        value ||= headers.find { |key, _| key.to_s.casecmp?(name) }&.last if headers.respond_to?(:find)
         value&.to_s
       end
 

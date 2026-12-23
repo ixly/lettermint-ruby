@@ -26,6 +26,7 @@ Gem::Specification.new do |spec|
   spec.files = Dir["lib/**/*.rb", "README.md", "CHANGELOG.md", "LICENSE.txt"]
   spec.require_paths = ["lib"]
 
+  spec.add_dependency "base64"
   spec.add_dependency "excon", ">= 0.100", "< 2"
   spec.add_dependency "mail", "~> 2.8"
   spec.add_dependency "zeitwerk", "~> 2.6"

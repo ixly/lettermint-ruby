@@ -19,7 +19,7 @@ module LettermintRuby
     end
 
     def deliver!(message)
-      message.lettermint_idempotency_key ||= SecureRandom.uuid
+      assign_idempotency_key(message)
       payload = MailConverter.call(message, config)
       record(message, client.send_email(payload, idempotency_key: message.lettermint_idempotency_key))
 
@@ -27,16 +27,35 @@ module LettermintRuby
     end
 
     # Sends several messages in batches of 500 and sets the message id on each of them.
+    # When a later batch fails, the messages of the earlier batches still get their message id,
+    # and the error's partial_results holds their SendResults.
     def deliver_batch!(messages)
       payloads = messages.map do |message|
-        message.lettermint_idempotency_key ||= SecureRandom.uuid
+        assign_idempotency_key(message)
         MailConverter.call(message, config).merge(idempotency_key: message.lettermint_idempotency_key)
       end
 
       client.send_batch(payloads).zip(messages).map { |result, message| record(message, result) }
+    rescue Error => e
+      e.partial_results.zip(messages).each { |result, message| record(message, result) }
+      raise
     end
 
+    def inspect = "#<#{self.class.name} settings=#{redacted_settings.inspect}>"
+
     private
+
+    # An explicit key wins, then the X-Lettermint-Idempotency-Key header, then a random one.
+    def assign_idempotency_key(message)
+      header = message.header[MessageExtension::IDEMPOTENCY_KEY_HEADER]&.value.to_s.strip
+      message.lettermint_idempotency_key ||= header.empty? ? SecureRandom.uuid : header
+    end
+
+    def redacted_settings
+      settings.to_h do |name, value|
+        [name, Configuration::SECRET_ATTRIBUTES.include?(name) && !value.nil? ? "[REDACTED]" : value]
+      end
+    end
 
     def record(message, result)
       message.lettermint_response = result

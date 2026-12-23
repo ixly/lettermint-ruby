@@ -39,6 +39,17 @@ RSpec.describe LettermintRuby::Configuration do
     end
   end
 
+  describe "#inspect" do
+    it "redacts tokens and the webhook secret" do
+      config.project_token = "lm_project_secret"
+      config.team_token = "lm_team_secret"
+      config.webhook_secret = "whsec_secret"
+
+      expect(config.inspect).to include("project_token=[REDACTED]", "webhook_secret=[REDACTED]", "max_retries=2")
+      expect(config.inspect).not_to match(/lm_project_secret|lm_team_secret|whsec_secret/)
+    end
+  end
+
   describe "#user_agent" do
     it "names the gem and Ruby, plus the app and environment when known" do
       config.app_name = "AssessmentPlatform"
